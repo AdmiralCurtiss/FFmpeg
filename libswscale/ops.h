@@ -23,7 +23,9 @@
 
 #include <assert.h>
 #include <stdbool.h>
+#ifndef _MSC_VER
 #include <stdalign.h>
+#endif
 
 #include "graph.h"
 
