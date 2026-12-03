@@ -26,9 +26,32 @@
 #if HAVE_IO_H
 #include <io.h>
 #endif
-#if HAVE_BCRYPT
+#if 1
 #include <windows.h>
 #include <bcrypt.h>
+#include <wincrypt.h>
+
+typedef NTSTATUS(WINAPI* Type_BCryptOpenAlgorithmProvider)(_Out_ BCRYPT_ALG_HANDLE* phAlgorithm,
+                                                           _In_z_ LPCWSTR pszAlgId,
+                                                           _In_opt_z_ LPCWSTR pszImplementation,
+                                                           _In_ ULONG dwFlags);
+typedef NTSTATUS(WINAPI* Type_BCryptGenRandom)(_In_opt_ BCRYPT_ALG_HANDLE hAlgorithm,
+                                               _Out_writes_bytes_(cbBuffer) PUCHAR pbBuffer,
+                                               _In_ ULONG cbBuffer,
+                                               _In_ ULONG dwFlags);
+typedef NTSTATUS(WINAPI* Type_BCryptCloseAlgorithmProvider)(_Inout_ BCRYPT_ALG_HANDLE hAlgorithm,
+                                                            _In_ ULONG dwFlags);
+
+typedef BOOL(WINAPI* Type_CryptAcquireContextW)(_Out_ HCRYPTPROV* phProv,
+                                                _In_opt_ LPCWSTR szContainer,
+                                                _In_opt_ LPCWSTR szProvider,
+                                                _In_ DWORD dwProvType,
+                                                _In_ DWORD dwFlags);
+typedef BOOL(WINAPI* Type_CryptGenRandom)(_In_ HCRYPTPROV hProv,
+                                          _In_ DWORD dwLen,
+                                          _Inout_updates_bytes_(dwLen) BYTE* pbBuffer);
+typedef BOOL(WINAPI* Type_CryptReleaseContext)(_In_ HCRYPTPROV hProv, _In_ DWORD dwFlags);
+
 #endif
 #if CONFIG_GCRYPT
 #include <gcrypt.h>
@@ -160,15 +183,57 @@ int av_random_bytes(uint8_t* buf, size_t len)
 {
     int err;
 
-#if HAVE_BCRYPT
-    BCRYPT_ALG_HANDLE algo_handle;
-    NTSTATUS ret = BCryptOpenAlgorithmProvider(&algo_handle, BCRYPT_RNG_ALGORITHM,
-                                               MS_PRIMITIVE_PROVIDER, 0);
-    if (BCRYPT_SUCCESS(ret)) {
-        NTSTATUS ret = BCryptGenRandom(algo_handle, (PUCHAR)buf, len, 0);
-        BCryptCloseAlgorithmProvider(algo_handle, 0);
-        if (BCRYPT_SUCCESS(ret))
-            return 0;
+#if 1
+    {
+        HMODULE dll = LoadLibraryW(L"bcrypt.dll");
+        if (dll != NULL) {
+            Type_BCryptOpenAlgorithmProvider POpen =
+                (Type_BCryptOpenAlgorithmProvider)GetProcAddress(dll,
+                                                                 "BCryptOpenAlgorithmProvider");
+            Type_BCryptGenRandom PGen =
+                (Type_BCryptGenRandom)GetProcAddress(dll, "BCryptGenRandom");
+            Type_BCryptCloseAlgorithmProvider PClose =
+                (Type_BCryptCloseAlgorithmProvider)GetProcAddress(dll,
+                                                                  "BCryptCloseAlgorithmProvider");
+            if (POpen != NULL && PGen != NULL && PClose != NULL) {
+                BCRYPT_ALG_HANDLE algo_handle;
+                NTSTATUS ret = POpen(&algo_handle, BCRYPT_RNG_ALGORITHM, MS_PRIMITIVE_PROVIDER, 0);
+                if (BCRYPT_SUCCESS(ret)) {
+                    NTSTATUS ret = PGen(algo_handle, (PUCHAR)buf, len, 0);
+                    PClose(algo_handle, 0);
+                    if (BCRYPT_SUCCESS(ret)) {
+                        FreeLibrary(dll);
+                        return 0;
+                    }
+                }
+            }
+
+            FreeLibrary(dll);
+        }
+    }
+    {
+        HMODULE dll = LoadLibraryW(L"advapi32.dll");
+        if (dll != NULL) {
+            Type_CryptAcquireContextW POpen =
+                (Type_CryptAcquireContextW)GetProcAddress(dll, "CryptAcquireContextW");
+            Type_CryptGenRandom PGen = (Type_CryptGenRandom)GetProcAddress(dll, "CryptGenRandom");
+            Type_CryptReleaseContext PClose =
+                (Type_CryptReleaseContext)GetProcAddress(dll, "CryptReleaseContext");
+            if (POpen != NULL && PGen != NULL && PClose != NULL) {
+                HCRYPTPROV provider;
+                if (POpen(
+                        &provider, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT | CRYPT_SILENT)) {
+                    BOOL ret = PGen(provider, len, (PBYTE)buf);
+                    PClose(provider, 0);
+                    if (ret) {
+                        FreeLibrary(dll);
+                        return 0;
+                    }
+                }
+            }
+
+            FreeLibrary(dll);
+        }
     }
 #endif
 
