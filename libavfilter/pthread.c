@@ -27,6 +27,7 @@
 #include "libavutil/macros.h"
 #include "libavutil/mem.h"
 #include "libavutil/slicethread.h"
+#include "libavutil/thread.h"
 
 #include "avfilter.h"
 #include "avfilter_internal.h"
@@ -83,6 +84,10 @@ int ff_graph_thread_init(FFFilterGraph *graphi)
 {
     AVFilterGraph *graph = &graphi->p;
     int ret;
+
+#if HAVE_W32THREADS
+    w32thread_init();
+#endif
 
     if (graph->nb_threads == 1) {
         graph->thread_type = 0;

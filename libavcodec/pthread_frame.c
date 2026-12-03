@@ -940,6 +940,10 @@ av_cold int ff_frame_thread_init(AVCodecContext *avctx)
     FrameThreadContext *fctx;
     int err, i = 0;
 
+#if HAVE_W32THREADS
+    w32thread_init();
+#endif
+
     if (!thread_count) {
         int nb_cpus = av_cpu_count();
         // use number of cores + 1 as thread count if there is more than one
