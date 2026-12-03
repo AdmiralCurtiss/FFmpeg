@@ -403,7 +403,7 @@ int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     AV1SequenceParameters seq_params;
     PutBitContext pbc;
     uint8_t header[4], *meta;
-    const uint8_t *seq;
+    const uint8_t *seq = NULL;
     int ret, nb_seq = 0, seq_size, meta_size;
 
     if (size <= 0)
