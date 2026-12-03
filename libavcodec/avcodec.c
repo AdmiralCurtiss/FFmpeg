@@ -97,18 +97,24 @@ int avcodec_default_execute2(AVCodecContext *c, int (*func)(AVCodecContext *c2, 
     return 0;
 }
 
+#if HAVE_PTHREADS
 static AVMutex codec_mutex = AV_MUTEX_INITIALIZER;
+#endif
 
 static void lock_avcodec(const FFCodec *codec)
 {
+#if HAVE_PTHREADS
     if (codec->caps_internal & FF_CODEC_CAP_NOT_INIT_THREADSAFE && codec->init)
         ff_mutex_lock(&codec_mutex);
+#endif
 }
 
 static void unlock_avcodec(const FFCodec *codec)
 {
+#if HAVE_PTHREADS
     if (codec->caps_internal & FF_CODEC_CAP_NOT_INIT_THREADSAFE && codec->init)
         ff_mutex_unlock(&codec_mutex);
+#endif
 }
 
 static int64_t get_bit_rate(AVCodecContext *ctx)

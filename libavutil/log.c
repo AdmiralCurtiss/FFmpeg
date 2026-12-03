@@ -46,7 +46,9 @@
 #include "time.h"
 #include "time_internal.h"
 
+#if HAVE_PTHREADS
 static AVMutex mutex = AV_MUTEX_INITIALIZER;
+#endif
 
 #define LINE_SZ 1024
 
@@ -395,7 +397,9 @@ void av_log_default_callback(void* ptr, int level, const char* fmt, va_list vl)
 
     if (level > atomic_load_explicit(&av_log_level, memory_order_relaxed))
         return;
+#if HAVE_PTHREADS
     ff_mutex_lock(&mutex);
+#endif
 
     format_line(ptr, level, fmt, vl, part, &print_prefix, type);
     snprintf(line, sizeof(line), "%s%s%s%s", part[0].str, part[1].str, part[2].str, part[3].str);
@@ -435,7 +439,9 @@ void av_log_default_callback(void* ptr, int level, const char* fmt, va_list vl)
 #endif
 end:
     av_bprint_finalize(part+3, NULL);
+#if HAVE_PTHREADS
     ff_mutex_unlock(&mutex);
+#endif
 }
 
 static atomic_uintptr_t av_log_callback = (uintptr_t)av_log_default_callback;
